@@ -5,6 +5,43 @@ import utils
 import torch
 from approaches.arguments import get_args
 from resnet import ResNet18
+import math
+
+
+def gaussian_blur(x: torch.Tensor, severity: int = 1) -> torch.Tensor:
+    """Apply the STP Gaussian blur while preserving tensor metadata."""
+    if x.size(0) == 0:
+        return x
+
+    from skimage.filters import gaussian
+
+    sigmas = [0.4, 0.6, 0.7, 0.8, 1.0, 2.0, 3.0, 5.0]
+    sigma = sigmas[max(0, min(len(sigmas) - 1, severity - 1))]
+
+    x_np = x.detach().cpu().numpy().transpose(0, 2, 3, 1)
+    out = [gaussian(image, sigma=sigma, channel_axis=-1) for image in x_np]
+    out_t = torch.from_numpy(np.stack(out, axis=0)).to(
+        device=x.device, dtype=x.dtype
+    ).permute(0, 3, 1, 2)
+    return out_t.clamp(0.0, 1.0)
+
+
+def build_stp_mask(y: torch.Tensor, pcp: float, inj_rate: float) -> torch.Tensor:
+    """Select the requested fraction of samples from the chosen STP classes."""
+    device = y.device
+    n_classes = int(y.max().item()) + 1 if y.numel() > 0 else 0
+    k_classes = max(0, math.ceil(n_classes * (pcp / 100.0)))
+    chosen = torch.arange(k_classes, device=device, dtype=y.dtype)
+
+    mask = torch.zeros_like(y, dtype=torch.bool, device=device)
+    for class_id in chosen:
+        indices = torch.nonzero(y == class_id, as_tuple=False).squeeze(1)
+        if indices.numel() == 0:
+            continue
+        count = max(0, int(round(indices.numel() * inj_rate)))
+        if count > 0:
+            mask[indices[:count]] = True
+    return mask
 
 
 tstart = time.time()
@@ -28,6 +65,9 @@ def main(args):
     elif args.approach == 'naive':
         log_name = '{}_{}_{}_{}_lr_{}_batch_{}_epoch_{}_addnoise_{}'.format(args.date, args.experiment, args.approach, args.seed,
                                                                 args.lr, args.batch_size, args.nepochs, args.addnoise)
+
+    if args.stp and args.uniform:
+        raise ValueError('Choose either --stp or --uniform (not both).')
 
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -252,6 +292,15 @@ def main(args):
                 xtrain = torch.clamp(xtrain + all_noise, 0, 1)  
 
                 
+            elif args.stp is True:
+                print('Using single-task poison noise')
+                mask = build_stp_mask(
+                    ytrain, pcp=args.stp_pcp, inj_rate=args.inj_rate
+                )
+                xtrain[mask] = gaussian_blur(
+                    xtrain[mask], severity=args.stp_severity
+                )
+
             else:
                 print('Using noise from checkpoint')
                 all_noise = checkpoint_dict['latest_noise']   
@@ -326,6 +375,8 @@ def main(args):
             method = 'clean'
         if args.addnoise and args.uniform:  
             method = 'uniform'
+        elif args.addnoise and args.stp:
+            method = 'stp'
         elif args.addnoise and args.uniform is False:
             method = 'ours'    
         

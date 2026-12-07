@@ -77,6 +77,10 @@ def get_args():
 
     parser.add_argument('--inj_rate', type=float, default=1.0, help='Injection rate for noise (default=1.0)')
 
+    parser.add_argument('--stp', action='store_true', help='Use single-task poison attack.')
+    parser.add_argument('--stp_pcp', type=float, default=100.0, help='Percentage of classes to perturb (0-100) when using single-task poison attack.')
+    parser.add_argument('--stp_severity', type=int, default=5, help='Perturbation severity (1-5) when using single-task poison attack.')
+
     if sys.argv[0] == 'activations.py' or sys.argv[0] == 'activations_inverted.py' or sys.argv[0] == 'gradients.py':
         args, _ = parser.parse_known_args()
     else:
