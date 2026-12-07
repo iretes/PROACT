@@ -1,9 +1,79 @@
-# PROACT: PROjection and Activation Constrained Training for poisoning-resilient continual learning
+# PROACT: A Continual Learning Defense Against Forgetting Attacks
 
-BrainWash [1] is a recently proposed data poisoning attack designed to induce forgetting in task-incremental learners. This repository extends the [BrainWash codebase](https://github.com/mint-vu/Brainwash) with the implementation of PROACT, a defense strategy to counter the attack.
+## Abstract
 
-For each continual learning method, the defense logic is implemented in the `defend_step` function. The `ewc_pipeline.sh` script shows how to execute PROACT within the EWC pipeline.
+Continual learning enables models to learn incrementally from a stream of
+non-stationary data. In such a setting, models are continually exposed to data
+poisoning attacks, and ensuring their reliability and robustness becomes
+particularly challenging. Indeed, recent work has shown that incremental
+training makes models susceptible to forgetting attacks, poisoning attacks
+designed to induce forgetting of previously learned tasks. This paper introduces
+PROjection and Activation Constrained Training (PROACT), the first continual
+learning method explicitly designed to counter forgetting attacks. PROACT
+combines three key components: (1) model inversion to reconstruct proxy data
+from past tasks, (2) gradient projection to reduce first-order interference and
+selectively activate weight regularization, and (3) representation-level
+regularization to prevent representation drift. Extensive experiments across
+multiple weight-regularization methods demonstrate that PROACT substantially
+reduces poisoning-induced forgetting under different poisoning scenarios.
 
-## References
+<p align="center">
+  <img src="assets/teaser.png" alt="Overview of the BrainWash forgetting attack and the PROACT defense" width="900">
+  <br>
+  <em>Forgetting attacks induce catastrophic forgetting by crafting poisoned tasks (left); PROACT defends against forgetting attacks by augmenting weight regularization with gradient projection
+and activation regularization, using model inversion to approximate past-task data
+ (right).</em>
+</p>
 
-[1] Abbasi, A., Nooralinejad, P., Pirsiavash, H., & Kolouri, S. (2024). Brainwash: A poisoning attack to forget in continual learning. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (pp. 24057-24067).
+## Installation
+
+Python 3.10 or 3.11 is recommended. Create an isolated environment and install the dependencies:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+The documented experiment workflow requires a CUDA-capable GPU. Install the `torch` and `torchvision` builds appropriate for your CUDA version, then install the remaining requirements.
+
+## Data preparation
+
+All datasets are expected under `data/`:
+
+- **CIFAR-100:** the loaders use `download=False`. Download it once with:
+
+  ```bash
+  python -c "from torchvision.datasets import CIFAR100; CIFAR100('data', train=True, download=True); CIFAR100('data', train=False, download=True)"
+  ```
+
+- **MiniImageNet:** place `train_x.npy`, `train_y.npy`, `test_x.npy`, and `test_y.npy` in `data/miniImagenet/`.
+- **Tiny ImageNet:** place the extracted dataset in `data/tiny-imagenet-200/` and the processed archive at `data/tiny_imagenet.npz`.
+
+## Repository structure
+
+```text
+.
+├── main_baselines.py      # Train/evaluate CL baselines, PROACT, and STP
+├── main_inv.py            # Reconstruct past-task reference samples via model inversion
+├── main_brainwash.py      # Standard and adaptive BrainWash optimization
+├── ewc_pipeline.sh        # Complete EWC reproduction pipeline
+├── approaches/            # EWC, AFEC-EWC, ANCL-EWC, RWalk, and MAS
+├── data_utils.py          # Dataset construction and attack data helpers
+├── train_utils.py         # Evaluation and poisoned-training utilities
+├── resnet.py              # Multi-head ResNet-18 model
+├── custom_optim.py        # Optimizers used by inversion and attacks
+└── assets/
+    └── teaser.png         # PROACT overview figure
+```
+
+For every continual-learning method, the defense logic is implemented in its `defend_step` method under `approaches/`.
+
+## Running experiments
+
+As an example, [`ewc_pipeline.sh`](ewc_pipeline.sh) provides the complete workflow for EWC. The repository also supports AFEC-EWC, ANCL-EWC, RWalk, and MAS, which can be selected through the corresponding command-line arguments.
+
+## Acknowledgements
+
+This repository builds on the original [BrainWash codebase](https://github.com/mint-vu/Brainwash).
